@@ -56,18 +56,6 @@ jobs:
           python3 -m py_compile tools/remap_sources.py
           python3 tools/remap_sources.py
 
-      - name: Fix wrong Direction mapping
-        shell: bash
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          if [ ! -f src/main/java/ru/levin/util/animations/Direction.java ]; then
-            echo "::error::animations/Direction.java not found"
-            find src -name 'Direction*.java'
-            exit 1
-          fi
-          grep -rl 'net\.minecraft\.Direction\.AxisDirection' src/main/java \
-            | xargs -r sed -i 's/net\.minecraft\.Direction\.AxisDirection/ru.levin.util.animations.Direction/g'
-
       - name: Verify remapping
         shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
