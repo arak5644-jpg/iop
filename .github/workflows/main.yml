@@ -21,11 +21,18 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Find and extract source ZIP
+        shell: bash
         run: |
-          ZIP_FILE="$(find . -maxdepth 1 -type f -name '*.zip' | head -n 1)"
+          ZIP_FILE="$(find . -maxdepth 1 -type f -name 'exosware-fixed5*.zip' | head -n 1)"
           if [ -z "$ZIP_FILE" ]; then
-            echo "No source ZIP found in repository root."
+            echo "::error::No exosware-fixed5 ZIP found in repository root."
+            ls -la
             exit 1
           fi
           echo "Using source archive: $ZIP_FILE"
@@ -34,27 +41,55 @@ jobs:
 
           BUILD_FILE="$(find project -type f \( -name build.gradle -o -name build.gradle.kts \) | head -n 1)"
           if [ -z "$BUILD_FILE" ]; then
-            echo "Could not find build.gradle or build.gradle.kts in the ZIP."
-            find project -maxdepth 4 -type f | head -n 80
+            echo "::error::Could not find build.gradle inside the ZIP."
             exit 1
           fi
           PROJECT_DIR="$(dirname "$BUILD_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found Gradle project at: $PROJECT_DIR"
+          echo "Found project: $PROJECT_DIR"
+
+      - name: Remap intermediary names to Yarn
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          test -f tools/remap_sources.py
+          python3 tools/remap_sources.py
+
+      - name: Verify source remapping
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          if grep -rEn --include='*.java' '\b(class|method|field)_[0-9]+\b' src/main/java | head -20; then
+            echo "::error::Intermediary names remain in Java source."
+            exit 1
+          fi
+          echo "Source names successfully remapped."
 
       - name: Build JAR
-        run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon build
-          else
-            gradle --no-daemon build
-          fi
         working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          if [ ! -f gradlew ]; then
+            echo "::error::Gradle wrapper gradlew is missing."
+            exit 1
+          fi
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon --refresh-dependencies clean build 2>&1 | tee build.log
 
       - name: Upload JAR
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: exosware-jar
-          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          path: |
+            ${{ env.PROJECT_DIR }}/build/libs/*.jar
+            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
           if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exosware-build-log
+          path: ${{ env.PROJECT_DIR }}/build.log
+          if-no-files-found: ignore
