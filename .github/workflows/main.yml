@@ -1,4 +1,3 @@
-
 name: Build Exosware JAR
 
 on:
@@ -46,20 +45,32 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Remap intermediary names to Yarn
+        shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
+          if [ ! -f tools/remap_sources.py ]; then
+            echo "::error::tools/remap_sources.py not found inside the zip"
+            ls -la
+            exit 1
+          fi
           python3 -m py_compile tools/remap_sources.py
           python3 tools/remap_sources.py
 
       - name: Verify remapping
+        shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          if grep -rEn --include='*.java' '\b(class|method|field|comp)_[0-9]+\b' src/main/java | head -30; then
+          MATCHES="$(grep -rEn --include='*.java' '\b(class|method|field|comp)_[0-9]+\b' src/main/java || true)"
+          if [ -n "$MATCHES" ]; then
+            echo "Total matches: $(echo "$MATCHES" | wc -l)"
+            echo "$MATCHES" | head -30
             echo "::error::Unmapped identifiers remain."
             exit 1
           fi
+          echo "All identifiers are mapped."
 
       - name: Build JAR
+        shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           chmod +x gradlew
@@ -82,4 +93,4 @@ jobs:
         with:
           name: exosware-build-log
           path: ${{ env.PROJECT_DIR }}/build.log
-          if-no-files-found: ignore
+          if-no-files-found: ignoreignore
