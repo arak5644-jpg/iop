@@ -1,0 +1,45 @@
+
+name: Build Exosware JAR
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'exosware-fixed5.zip'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract project
+        run: |
+          unzip -q exosware-fixed5.zip -d project
+          PROJECT_DIR="$(find project -type f -name build.gradle -printf '%h\n' | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo 'Could not find build.gradle inside exosware-fixed5.zip'
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Build JAR
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon build
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: exosware-jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
