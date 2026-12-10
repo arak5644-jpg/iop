@@ -83,15 +83,36 @@ jobs:
         shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          MATCHES="$(grep -rEn --include='*.java' \
-            '\b(class|method|field|comp)_[0-9]+\b' \
-            src/main/java || true)"
-
-          if [ -n "$MATCHES" ]; then
-            echo "Total matches: $(echo "$MATCHES" | wc -l)"
-            echo "$MATCHES" | head -30
+          if grep -rEn --include='*.java' '\b(class|method|field|comp)_[0-9]+\b' src/main/java > unmapped.txt; then
+            echo "Total matches: $(wc -l < unmapped.txt)"
+            head -30 unmapped.txt
             echo "::error::Unmapped identifiers remain"
             exit 1
           fi
+          echo "All identifiers are mapped."
 
-          echo "All identifiers are m
+      - name: Build JAR
+        shell: bash
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon clean build 2>&1 | tee build.log
+
+      - name: Upload JAR
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exosware-jar
+          path: |
+            ${{ env.PROJECT_DIR }}/build/libs/*.jar
+            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure() && env.PROJECT_DIR != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: exosware-build-log
+          path: ${{ env.PROJECT_DIR }}/build.log
+          if-no-files-found: ignore
