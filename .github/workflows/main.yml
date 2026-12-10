@@ -48,11 +48,6 @@ jobs:
         shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          if [ ! -f tools/remap_sources.py ]; then
-            echo "::error::tools/remap_sources.py not found inside the zip"
-            ls -la
-            exit 1
-          fi
           python3 -m py_compile tools/remap_sources.py
           python3 tools/remap_sources.py
 
