@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - '*.zip'
+      - 'exosware-fixed5-repaired2.zip'
       - '.github/workflows/build.yml'
 
 jobs:
@@ -21,60 +21,50 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Python
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Find and extract source ZIP
+      - name: Locate and extract the exact source archive
         shell: bash
         run: |
-          ZIP_FILE="$(find . -maxdepth 1 -type f -name 'exosware-fixed5*.zip' | head -n 1)"
-          if [ -z "$ZIP_FILE" ]; then
-            echo "::error::No exosware-fixed5 ZIP found in repository root."
+          ZIP_FILE="exosware-fixed5-repaired2.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::Missing $ZIP_FILE"
             ls -la
             exit 1
           fi
-          echo "Using source archive: $ZIP_FILE"
           mkdir -p project
           unzip -q "$ZIP_FILE" -d project
-
           BUILD_FILE="$(find project -type f \( -name build.gradle -o -name build.gradle.kts \) | head -n 1)"
           if [ -z "$BUILD_FILE" ]; then
-            echo "::error::Could not find build.gradle inside the ZIP."
+            echo "::error::No Gradle build file found."
             exit 1
           fi
           PROJECT_DIR="$(dirname "$BUILD_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
 
       - name: Remap intermediary names to Yarn
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          test -f tools/remap_sources.py
+          python3 -m py_compile tools/remap_sources.py
           python3 tools/remap_sources.py
 
-      - name: Verify source remapping
+      - name: Verify remapping
         working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
         run: |
-          if grep -rEn --include='*.java' '\b(class|method|field)_[0-9]+\b' src/main/java | head -20; then
-            echo "::error::Intermediary names remain in Java source."
+          if grep -rEn --include='*.java' '\b(class|method|field|comp)_[0-9]+\b' src/main/java | head -30; then
+            echo "::error::Unmapped identifiers remain."
             exit 1
           fi
-          echo "Source names successfully remapped."
 
       - name: Build JAR
         working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
         run: |
-          if [ ! -f gradlew ]; then
-            echo "::error::Gradle wrapper gradlew is missing."
-            exit 1
-          fi
           chmod +x gradlew
           set -o pipefail
-          ./gradlew --no-daemon --refresh-dependencies clean build 2>&1 | tee build.log
+          ./gradlew --no-daemon clean build 2>&1 | tee build.log
 
       - name: Upload JAR
         if: success()
