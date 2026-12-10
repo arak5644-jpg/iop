@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'exosware-fixed*.zip'
+      - 'exosware-*.zip'
       - '.github/workflows/build.yml'
 
 jobs:
@@ -31,12 +31,12 @@ jobs:
         run: |
           mapfile -t ZIP_FILES < <(
             find . -maxdepth 3 -type f \
-              -name 'exosware-fixed*.zip' \
-              -not -path './.git/*' | sort -V
+              -name 'exosware-*.zip' \
+              -not -path './.git/*' -printf '%T@ %p\n' | sort -n | cut -d' ' -f2-
           )
 
           if [ ${#ZIP_FILES[@]} -eq 0 ]; then
-            echo "::error::No exosware-fixed*.zip found"
+            echo "::error::No exosware-*.zip found"
             ls -la
             exit 1
           fi
